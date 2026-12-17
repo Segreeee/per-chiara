@@ -65,7 +65,11 @@ const ramps = {
   leaf: [[8, 30, 20], [40, 100, 62], [178, 218, 164]],
   paper: [[52, 38, 48], [142, 112, 104], [246, 232, 214]],
   ribbon: [[74, 40, 22], [184, 128, 70], [255, 232, 190]],
-  white: [[50, 48, 70], [176, 170, 196], [255, 250, 244]]
+  white: [[50, 48, 70], [176, 170, 196], [255, 250, 244]],
+  fur: [[52, 28, 12], [128, 78, 40], [232, 180, 118]],
+  cream: [[92, 62, 40], [192, 152, 112], [252, 232, 202]],
+  ink: [[8, 4, 6], [24, 16, 20], [88, 70, 74]],
+  motto: [[112, 6, 32], [255, 255, 255], [255, 255, 255]]
 };
 const SHADES = 7;
 const sprites = new Map();
@@ -242,6 +246,39 @@ coverSurface((a, b) => {
 });
 addTile([0, -151, 61], [34, 0, 0], [0, -10, 0], "ribbon", 1, "TI AMO");
 
+// A teddy bear, also made of words: kept apart so it does not turn with the bouquet.
+const bearStart = tiles.length;
+function buildBall([cx, cy, cz], [rx, ry, rz], color, rows) {
+  coverSurface((a, b) => {
+    const lon = a * Math.PI * 2, lat = (b - .5) * Math.PI;
+    return [cx + rx * Math.cos(lat) * Math.sin(lon), cy + ry * Math.sin(lat), cz + rz * Math.cos(lat) * Math.cos(lon)];
+  }, rows, Math.min(22, rx * .9), ry * 3.4 / rows, color, (a, b) => .3 + .35 * b + rand() * .18);
+}
+buildBall([0, -20, 0], [58, 62, 46], "red", 17);
+buildBall([0, 80, 0], [53, 49, 46], "fur", 15);
+// Face features are lifted above the fur so they stay readable.
+function buildFeature(center, radii, color, rows, lift) {
+  const from = tiles.length;
+  buildBall(center, radii, color, rows);
+  tiles.slice(from).forEach((tile) => Object.assign(tile, { lift, flat: color === "ink" }));
+}
+buildFeature([0, 66, 42], [23, 17, 15], "cream", 7, 18);
+buildFeature([0, 73, 57], [10, 7, 6], "ink", 4, 30);
+[-1, 1].forEach((s) => {
+  buildBall([s * 42, 123, 0], [21, 21, 11], "fur", 8);
+  buildBall([s * 42, 123, 9], [11, 11, 4], "cream", 4);
+  buildFeature([s * 19, 93, 45], [8, 9, 5], "ink", 5, 30);
+  buildBall([s * 56, 0, 6], [23, 27, 23], "red", 8);
+  buildBall([s * 70, -34, 16], [18, 23, 19], "fur", 8);
+  buildBall([s * 36, -82, 30], [29, 25, 38], "fur", 9);
+  buildBall([s * 37, -83, 68], [16, 15, 4], "cream", 5);
+});
+// The motto on the jumper, lifted so no other word is painted over it.
+[["ubi tu", -2, 31], ["ibi ego", -29, 37]].forEach(([text, y, half]) => {
+  Object.assign(addTile([0, y, 50], [half, 0, 0], [0, -14, 0], "motto", 0, text), { lift: 45, flat: true });
+});
+const bearTiles = tiles.splice(bearStart);
+
 // Words that fly in settle on a petal and become part of it.
 const petalTiles = tiles.filter((tile) => tile.color === "red" || tile.color === "blue");
 const absorbed = [];
@@ -261,8 +298,8 @@ const CAMERA = 1500;
 let yaw = .35;
 let pitch = .42;
 
-function draw(now = performance.now()) {
-  const unit = canvas.width / 540;
+function render(ctx, tiles, yaw, pitch, unit, originY, now) {
+  const { width, height } = ctx.canvas;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const turn = (v) => {
     const x = v[0] * cy + v[2] * sy;
@@ -273,10 +310,10 @@ function draw(now = performance.now()) {
   for (const tile of tiles) {
     tile.view = turn(tile.p);
   }
-  tiles.sort((a, b) => a.view[2] - b.view[2]);
+  tiles.sort((a, b) => a.view[2] + (a.lift || 0) - b.view[2] - (b.lift || 0));
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.clearRect(0, 0, width, height);
 
   for (const tile of tiles) {
     const [x, y, z] = tile.view;
@@ -292,24 +329,36 @@ function draw(now = performance.now()) {
     const n = turn(tile.n);
     const lit = Math.abs(n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
     const tone = tile.tone * .72 + lit * .34 + z / 1100 - .04;
-    const shade = Math.max(0, Math.min(SHADES - 1, Math.round(tone * (SHADES - 1))));
+    const shade = tile.flat ? 0 : Math.max(0, Math.min(SHADES - 1, Math.round(tone * (SHADES - 1))));
     const image = sprite(tile.color, tile.phrase, shade);
 
     ctx.globalAlpha = tile.born ? Math.min(1, (now - tile.born) / 850) : 1;
     ctx.setTransform(
       ux * 2 / image.width, uy * 2 / image.width,
       vx * 2 / image.height, vy * 2 / image.height,
-      canvas.width / 2 + x * k, canvas.height * .47 - y * k
+      width / 2 + x * k, originY - y * k
     );
     ctx.drawImage(image, -image.width / 2, -image.height / 2);
   }
   ctx.globalAlpha = 1;
 }
 
+const bearCanvas = document.getElementById("bear-canvas");
+const bearCtx = bearCanvas.getContext("2d");
+
+function draw(now = performance.now()) {
+  render(ctx, tiles, yaw, pitch, canvas.width / 540, canvas.height * .47, now);
+  const sway = reducedMotion ? 0 : Math.sin(now / 1700) * .26;
+  const unit = bearCanvas.width / 205;
+  render(bearCtx, bearTiles, sway, .16, unit, bearCanvas.height / 2 + 14 * unit, now);
+}
+
 function resizeCanvas() {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.round(canvas.clientWidth * ratio);
   canvas.height = Math.round(canvas.clientHeight * ratio);
+  bearCanvas.width = Math.round(bearCanvas.clientWidth * ratio);
+  bearCanvas.height = Math.round(bearCanvas.clientHeight * ratio);
   draw();
 }
 new ResizeObserver(resizeCanvas).observe(canvas);

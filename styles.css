@@ -178,6 +178,7 @@ h1 em {
 .bouquet-art { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
 .bouquet-art:active { cursor: grabbing; }
 .bouquet-art:focus-visible { outline: 2px solid #f093a5; outline-offset: -4px; border-radius: 24px; }
+.bear { position: absolute; left: -7%; bottom: 1%; width: 34%; aspect-ratio: 205 / 285; pointer-events: none; }
 .bouquet-note { margin: 6px 0 0; color: #c9b5b4; font-family: var(--serif); font-size: 16px; font-style: italic; letter-spacing: .025em; }
 .bouquet-ground-shadow { position: absolute; z-index: -2; bottom: 3%; left: 22%; width: 56%; height: 5%; border-radius: 50%; background: rgba(0,0,0,.22); filter: blur(18px); }
 
@@ -232,6 +233,7 @@ h1 em {
   .bouquet-column { margin: 0 auto; width: min(100%, 500px); }
   .bouquet-caption { margin: 12px 0 -9px; font-size: 8px; }
   .bouquet-stage { width: 116vw; margin: 0; }
+  .bouquet-stage .bear { left: 8%; }
   .bouquet-note { margin-top: 4px; font-size: 15px; }
   .closing-note { padding-top: 30px; gap: 10px; }
   .closing-note p { font-size: 13px; }

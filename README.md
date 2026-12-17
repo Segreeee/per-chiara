@@ -2,6 +2,8 @@
 
 Sito statico realizzato con HTML, CSS, Canvas e JavaScript vanilla. Il bouquet non contiene illustrazioni di fiori: rose, foglie, steli, carta e nastro sono composti tipograficamente da espressioni di “Ti amo” in 98 lingue. Il bouquet è tridimensionale, ruota continuamente e si può girare trascinandolo; le parole che arrivano dai bordi dello schermo vengono incorporate nei fiori e diventano parte della composizione.
 
+Accanto ai fiori siede un orsacchiotto, anch'esso fatto di parole, con la scritta “ubi tu ibi ego” sulla maglia rossa.
+
 ## Avvio in locale
 
 Apri `index.html` nel browser, oppure avvia un server statico dalla cartella del progetto:
