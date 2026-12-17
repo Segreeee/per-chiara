@@ -262,7 +262,7 @@ let yaw = .35;
 let pitch = .42;
 
 function draw(now = performance.now()) {
-  const unit = canvas.width / 540;
+  const unit = canvas.width / 515;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const turn = (v) => {
     const x = v[0] * cy + v[2] * sy;
