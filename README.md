@@ -1,6 +1,6 @@
 # Per Chiara — un bouquet fatto di parole
 
-Sito statico realizzato con HTML, CSS, SVG e JavaScript vanilla. Il bouquet non contiene illustrazioni di fiori: petali, cuori, foglie e steli sono composti tipograficamente da espressioni di “Ti amo” in 98 lingue. Il bouquet ruota continuamente; le parole che arrivano dai bordi dello schermo vengono incorporate nei fiori e diventano parte della composizione.
+Sito statico realizzato con HTML, CSS, Canvas e JavaScript vanilla. Il bouquet non contiene illustrazioni di fiori: rose, foglie, steli, carta e nastro sono composti tipograficamente da espressioni di “Ti amo” in 98 lingue. Il bouquet è tridimensionale, ruota continuamente e si può girare trascinandolo; le parole che arrivano dai bordi dello schermo vengono incorporate nei fiori e diventano parte della composizione.
 
 ## Avvio in locale
 

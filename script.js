@@ -38,182 +38,319 @@ const translations = [
   ["ייִדיש", "איך האָב דיך ליב"]
 ];
 
-const flowerLayer = document.getElementById("word-flower-layer");
-const stemLayer = document.getElementById("stem-word-layer");
-const leafLayer = document.getElementById("leaf-word-layer");
-const signatureLayer = document.getElementById("bouquet-signature");
+const canvas = document.getElementById("bouquet-canvas");
+const ctx = canvas.getContext("2d");
 const bouquetStage = document.getElementById("bouquet-stage");
 const wordStream = document.getElementById("word-stream");
 const replayButton = document.getElementById("replay-button");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Each flower is made only from words. Rows of translations form tapered,
-// radial petals; there are no illustrated petal shapes behind the lettering.
-const flowers = [
-  { x: 310, y: 145, scale: 1.02, color: "blue", petals: 10 },
-  { x: 220, y: 205, scale: .91, color: "red", petals: 10 },
-  { x: 400, y: 205, scale: .91, color: "red", petals: 10 },
-  { x: 155, y: 292, scale: .82, color: "blue", petals: 9 },
-  { x: 310, y: 285, scale: .94, color: "blue", petals: 10 },
-  { x: 465, y: 292, scale: .82, color: "blue", petals: 9 },
-  { x: 220, y: 382, scale: .79, color: "red", petals: 9 },
-  { x: 400, y: 382, scale: .79, color: "red", petals: 9 },
-  { x: 310, y: 430, scale: .73, color: "blue", petals: 9 }
-];
+// The bouquet is a cloud of flat word-tiles in 3D space, projected on a 2D canvas
+// and painted back to front. Nothing but words is ever drawn.
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => mul(a, 1 / (Math.hypot(a[0], a[1], a[2]) || 1));
+const mix = (a, b, t) => a + (b - a) * t;
 
-const petalRows = [
-  { y: -12, width: 23, size: 7.2 },
-  { y: -23, width: 38, size: 7.6 },
-  { y: -34, width: 48, size: 7.8 },
-  { y: -45, width: 43, size: 7.5 },
-  { y: -56, width: 30, size: 7.1 },
-  { y: -65, width: 16, size: 6.5 }
-];
+// Seeded random: the bouquet has the same shape at every visit.
+let seed = 1402;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
+// Each ramp goes from shadow to light: [outline, dark text, light text].
+const ramps = {
+  red: [[58, 6, 24], [170, 24, 62], [255, 176, 188]],
+  blue: [[9, 20, 58], [42, 86, 180], [190, 222, 255]],
+  leaf: [[8, 30, 20], [40, 100, 62], [178, 218, 164]],
+  paper: [[52, 38, 48], [142, 112, 104], [246, 232, 214]],
+  ribbon: [[74, 40, 22], [184, 128, 70], [255, 232, 190]],
+  white: [[50, 48, 70], [176, 170, 196], [255, 250, 244]]
+};
+const SHADES = 7;
+const sprites = new Map();
+
+function sprite(color, phrase, shade) {
+  const key = `${color}|${phrase}|${shade}`;
+  let image = sprites.get(key);
+  if (image) return image;
+
+  const [edge, dark, light] = ramps[color];
+  const t = shade / (SHADES - 1);
+  const rgb = (c) => `rgb(${c.map(Math.round).join(",")})`;
+  const font = '700 24px "Playfair Display", "Noto Serif", "Nirmala UI", "Yu Mincho", serif';
+
+  image = document.createElement("canvas");
+  const g = image.getContext("2d");
+  g.font = font;
+  image.width = Math.ceil(g.measureText(phrase).width) + 10;
+  image.height = 36;
+  g.font = font;
+  g.textBaseline = "middle";
+  g.textAlign = "center";
+  g.lineJoin = "round";
+  // A thick outline in the petal's own shadow colour hides what is behind,
+  // so layers of words read as solid petals.
+  g.lineWidth = 9;
+  g.strokeStyle = rgb(edge.map((v, i) => mix(v, dark[i], t * .65)));
+  g.strokeText(phrase, image.width / 2, 19);
+  g.fillStyle = rgb(dark.map((v, i) => mix(v, light[i], t)));
+  g.fillText(phrase, image.width / 2, 19);
+  sprites.set(key, image);
+  return image;
+}
+
+const tiles = [];
 let phraseCursor = 0;
-function phrasePair() {
-  const first = translations[phraseCursor % translations.length];
-  const second = translations[(phraseCursor + 1) % translations.length];
-  phraseCursor += 2;
-  return `${first[1]} · ${second[1]}`;
+const nextPhrase = () => translations[phraseCursor++ % translations.length][1];
+
+// u: half-width vector along the text, v: half-height vector towards the glyph bottom.
+function addTile(p, u, v, color, tone, phrase = nextPhrase()) {
+  const tile = { p, u, v, n: norm(cross(u, v)), color, tone, phrase, born: 0 };
+  tiles.push(tile);
+  return tile;
 }
 
-function svgEl(tag, attrs = {}) {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-  return node;
-}
-
-function buildWordFlower({ x, y, scale, color, petals }) {
-  const group = svgEl("g", {
-    class: `word-flower word-flower-${color}`,
-    transform: `translate(${x} ${y}) scale(${scale})`
-  });
-
-  for (let petalIndex = 0; petalIndex < petals; petalIndex++) {
-    const angle = (360 / petals) * petalIndex;
-    const petal = svgEl("g", {
-      class: "word-petal",
-      transform: `rotate(${angle})`
-    });
-
-    petalRows.forEach((row, rowIndex) => {
-      const line = svgEl("text", {
-        x: "0",
-        y: String(row.y),
-        "text-anchor": "middle",
-        "textLength": String(row.width),
-        "lengthAdjust": "spacingAndGlyphs",
-        "font-size": String(row.size),
-        class: "petal-word-line",
-        opacity: String(.78 + (rowIndex * .035))
-      });
-      line.textContent = phrasePair();
-      petal.appendChild(line);
-    });
-    group.appendChild(petal);
+// Writes rows of words over a parametric surface at(a, b), with a and b in 0..1.
+function coverSurface(at, rows, wordLength, height, color, toneAt) {
+  for (let row = 0; row < rows; row++) {
+    const b = (row + .5) / rows;
+    let length = 0;
+    for (let i = 0; i < 8; i++) length += Math.hypot(...sub(at((i + 1) / 8, b), at(i / 8, b)));
+    const count = Math.max(1, Math.round(length / wordLength));
+    for (let i = 0; i < count; i++) {
+      const a = (i + .5) / count;
+      const along = sub(at(a + .01, b), at(a - .01, b));
+      const up = sub(at(a, Math.min(1, b + .02)), at(a, b - .02));
+      addTile(at(a, b), mul(norm(along), length / count * .56), mul(norm(up), -height / 2), color, toneAt(a, b));
+    }
   }
-
-  // The flower's heart is another small ring of words, not a drawn disc.
-  const heart = svgEl("text", {
-    x: "0", y: "3", "text-anchor": "middle",
-    class: "flower-heart-word", "font-size": "10",
-    "letter-spacing": ".5"
-  });
-  heart.textContent = translations[phraseCursor++ % translations.length][1].toUpperCase();
-  group.appendChild(heart);
-  return group;
 }
 
-flowers.forEach((flower) => flowerLayer.appendChild(buildWordFlower(flower)));
+// A rose: petals on a golden-angle spiral, tight at the heart and open outside.
+function buildRose(center, axis, R, color) {
+  const d = norm(axis);
+  const e1 = norm(cross(d, Math.abs(d[2]) < .9 ? [0, 0, 1] : [1, 0, 0]));
+  const e2 = cross(d, e1);
+  const PETALS = 21;
+  for (let k = 0; k < PETALS; k++) {
+    const open = k / (PETALS - 1);
+    const theta = k * 2.39996;
+    const span = mix(2.5, 1.35, open);
+    const at = (a, b) => {
+      const side = a * 2 - 1;
+      const angle = theta + side * span / 2 * (.55 + .45 * Math.sin(Math.min(1, b * .85) * Math.PI));
+      const lip = Math.max(0, b - .72) * open * open;
+      const radius = R * (.07 + mix(.22, .96, open) * Math.sin(b * 1.45) + lip * .9 + side * side * .04);
+      const rise = R * (mix(.92, .42, open) * b - lip * 1.1 - side * side * .12 * b - .3 * open);
+      return add(center, add(mul(d, rise), add(mul(e1, Math.cos(angle) * radius), mul(e2, Math.sin(angle) * radius))));
+    };
+    coverSurface(at, open < .3 ? 4 : 5, R * .34, R * .17, color, (a, b) => .06 + .5 * b * b + (b > .76 ? .42 : 0) + (k % 3) * .07);
+  }
+}
 
-// Incoming translations do not simply disappear: each one becomes a new
-// typographic petal-line inside a flower, so the bouquet grows as words arrive.
-const absorbedWords = [];
+function buildLeaf(base, tip, width) {
+  const axis = sub(tip, base);
+  const side = norm(cross(axis, [base[0] * .4, 60, base[2] * .4 + 50]));
+  const out = norm(cross(side, axis));
+  const at = (a, b) => {
+    const x = (a * 2 - 1) * width * Math.sin(Math.PI * (.06 + b * .9));
+    return add(add(base, mul(axis, b)), add(mul(side, x), mul(out, Math.sin(b * Math.PI) * 14 - Math.abs(x) * .25)));
+  };
+  coverSurface(at, 11, 26, 9, "leaf", (a, b) => .22 + .35 * b + (Math.abs(a - .5) < .17 ? .28 : 0) + rand() * .1);
+}
+
+// A stem is a thin tube: words written along it, on three sides.
+function buildStem(points) {
+  const [p0, p1, p2] = points;
+  const at = (t) => add(add(mul(p0, (1 - t) ** 2), mul(p1, 2 * t * (1 - t))), mul(p2, t * t));
+  for (let s = 0; s < 9; s++) {
+    const a = at(s / 9), b = at((s + 1) / 9);
+    const u = mul(sub(b, a), .55);
+    for (let face = 0; face < 3; face++) {
+      const side = norm(cross(u, [Math.cos(face * 2.1), 0, Math.sin(face * 2.1)]));
+      addTile(add(mul(add(a, b), .5), mul(norm(cross(u, side)), 3.2)), u, mul(side, 3.6), "leaf", .3 + rand() * .3);
+    }
+  }
+}
+
+const TIE = [0, -150, 0];
+const blooms = [
+  [[0, 150, 0], 70, "red"]
+];
+for (let i = 0; i < 6; i++) {
+  const angle = i * Math.PI / 3 + .3;
+  blooms.push([[Math.cos(angle) * 112, 104 + rand() * 18, Math.sin(angle) * 112], 62, i % 2 ? "red" : "blue"]);
+}
+for (let i = 0; i < 6; i++) {
+  const angle = i * Math.PI / 3 + .3 + Math.PI / 6;
+  blooms.push([[Math.cos(angle) * 170, 42 + rand() * 20, Math.sin(angle) * 170], 49, i % 2 ? "blue" : "red"]);
+}
+
+blooms.forEach(([center, R, color]) => {
+  const axis = norm(sub(center, [0, -90, 0]));
+  buildRose(center, axis, R, color);
+  const neck = sub(center, mul(axis, R * .35));
+  buildStem([neck, mul(add(neck, TIE), .42), TIE]);
+  // The same stem carries on below the ribbon, on the opposite side.
+  const foot = [-center[0] * .34 + rand() * 14, -292 - rand() * 28, -center[2] * .34 + rand() * 14];
+  buildStem([TIE, mul(add(TIE, foot), .5), foot]);
+});
+
+for (let i = 0; i < 11; i++) {
+  const angle = i * Math.PI * 2 / 11 + rand() * .3;
+  const reach = 232 + rand() * 30;
+  buildLeaf(
+    [Math.cos(angle) * 70, -5, Math.sin(angle) * 70],
+    [Math.cos(angle) * reach, 55 + rand() * 90, Math.sin(angle) * reach],
+    36 + rand() * 10
+  );
+}
+
+// Tiny white blossoms fill the gaps between the roses.
+for (let i = 0; i < 70; i++) {
+  const angle = rand() * Math.PI * 2;
+  const r = 40 + rand() * 170;
+  const p = [Math.cos(angle) * r, 185 - r * r / 250 + rand() * 38, Math.sin(angle) * r];
+  for (let k = 0; k < 4; k++) {
+    const q = add(p, [rand() * 16 - 8, rand() * 16 - 8, rand() * 16 - 8]);
+    const turn = rand() * Math.PI;
+    addTile(q, [Math.cos(turn) * 7, rand() * 4 - 2, Math.sin(turn) * 7], [0, -2.6, 0], "white", .5 + rand() * .5);
+  }
+}
+
+// Wrapping paper: a ruffled cone, lower at the front so the roses stay visible.
+coverSurface((a, b) => {
+  const angle = a * Math.PI * 2;
+  const front = Math.max(0, Math.sin(angle));
+  const top = 58 - front * 62 + Math.sin(angle * 7) * 13;
+  const radius = mix(30, 186 + Math.sin(angle * 5) * 9, Math.pow(b, .8));
+  return [Math.cos(angle) * radius, mix(-186, top, b), Math.sin(angle) * radius];
+}, 19, 41, 14, "paper", (a, b) => b > .93 ? .95 : .24 + .4 * b + Math.sin(a * Math.PI * 14) * .1);
+
+// Ribbon: a band, two loops and two tails.
+coverSurface((a, b) => {
+  const angle = a * Math.PI * 2;
+  return [Math.cos(angle) * (46 + b * 6), -168 + b * 32, Math.sin(angle) * (46 + b * 6)];
+}, 3, 34, 12, "ribbon", () => .65);
+[-1, 1].forEach((s) => {
+  coverSurface((a, b) => {
+    const t = a * Math.PI * 2;
+    return [s * (6 + 40 * (1 - Math.cos(t))), -152 + Math.sin(t) * 24 + (b - .5) * 18, 54 + Math.sin(t / 2) * 16];
+  }, 3, 27, 9, "ribbon", (a) => .45 + .45 * Math.sin(a * Math.PI));
+  coverSurface((a, b) => [s * (8 + a * 48) + (b - .5) * 17, -160 - a * 100, 55 + Math.sin(a * 4) * 9], 2, 27, 9, "ribbon", (a) => .75 - a * .35);
+});
+addTile([0, -151, 61], [34, 0, 0], [0, -10, 0], "ribbon", 1, "TI AMO");
+
+// Words that fly in settle on a petal and become part of it.
+const petalTiles = tiles.filter((tile) => tile.color === "red" || tile.color === "blue");
+const absorbed = [];
 function absorbWordIntoBouquet(phrase) {
-  const flower = flowerLayer.children[Math.floor(Math.random() * flowerLayer.children.length)];
-  if (!flower) return;
-
-  const angle = Math.floor(Math.random() * 360);
-  const radius = 23 + Math.random() * 28;
-  const word = svgEl("text", {
-    class: `absorbed-word ${Math.random() > .5 ? "absorbed-word-blue" : "absorbed-word-red"}`,
-    x: "0",
-    y: "0",
-    transform: `rotate(${angle}) translate(0 ${-radius})`,
-    "text-anchor": "middle",
-    "textLength": String(24 + Math.random() * 25),
-    "lengthAdjust": "spacingAndGlyphs",
-    "font-size": String(7 + Math.random() * 2.2)
-  });
-  word.textContent = phrase;
-  flower.appendChild(word);
-  absorbedWords.push(word);
-
-  // Keep the SVG light even after the page has been open for a long time.
-  if (absorbedWords.length > 110) absorbedWords.shift().remove();
-  word.animate([{ opacity: 0 }, { opacity: .94 }], {
-    duration: 850,
-    easing: "ease-out",
-    fill: "forwards"
-  });
+  const host = petalTiles[Math.floor(Math.random() * petalTiles.length)];
+  const flip = host.n[1] < 0 ? -1 : 1;
+  const tile = addTile(add(host.p, mul(host.n, 2.5 * flip)), host.u, host.v, host.color, 1, phrase);
+  tile.born = performance.now();
+  absorbed.push(tile);
+  // Keep the scene light even after the page has been open for a long time.
+  if (absorbed.length > 160) tiles.splice(tiles.indexOf(absorbed.shift()), 1);
+  if (reducedMotion) draw();
 }
 
-function buildWordStems() {
-  const stems = [
-    "M 155 330 C 190 420 252 520 310 620",
-    "M 220 270 C 240 395 275 520 310 620",
-    "M 310 210 C 305 365 300 500 310 620",
-    "M 400 270 C 370 400 342 520 310 620",
-    "M 465 330 C 420 430 360 530 310 620",
-    "M 220 430 C 250 500 285 565 310 620",
-    "M 400 430 C 370 500 340 565 310 620"
-  ];
-  const stemWords = "Ti amo · I love you · Je t’aime · Te amo · 사랑해 · أحبك ·";
-  stems.forEach((d, index) => {
-    const id = `stem-path-${index}`;
-    const path = svgEl("path", { id, d, fill: "none" });
-    const defs = document.querySelector(".bouquet-art defs");
-    defs.appendChild(path);
-    const text = svgEl("text", { class: "stem-word", "font-size": "9" });
-    const textPath = svgEl("textPath", { href: `#${id}`, startOffset: "0%" });
-    textPath.textContent = `${stemWords} ${stemWords}`;
-    text.appendChild(textPath);
-    stemLayer.appendChild(text);
-  });
+const LIGHT = norm([-.45, .65, .62]);
+const CAMERA = 1500;
+let yaw = .35;
+let pitch = .42;
+
+function draw(now = performance.now()) {
+  const unit = canvas.width / 540;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const turn = (v) => {
+    const x = v[0] * cy + v[2] * sy;
+    const z = v[2] * cy - v[0] * sy;
+    return [x, v[1] * cp - z * sp, v[1] * sp + z * cp];
+  };
+
+  for (const tile of tiles) {
+    tile.view = turn(tile.p);
+  }
+  tiles.sort((a, b) => a.view[2] - b.view[2]);
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  for (const tile of tiles) {
+    const [x, y, z] = tile.view;
+    const k = CAMERA / (CAMERA - z) * unit;
+    let u = turn(tile.u);
+    const v = turn(tile.v);
+    let ux = u[0] * k, uy = -u[1] * k;
+    const vx = v[0] * k, vy = -v[1] * k;
+    const facing = ux * vy - uy * vx;
+    // Seen from behind, flip the text so it is never mirrored.
+    if (facing < 0) { ux = -ux; uy = -uy; }
+
+    const n = turn(tile.n);
+    const lit = Math.abs(n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    const tone = tile.tone * .72 + lit * .34 + z / 1100 - .04;
+    const shade = Math.max(0, Math.min(SHADES - 1, Math.round(tone * (SHADES - 1))));
+    const image = sprite(tile.color, tile.phrase, shade);
+
+    ctx.globalAlpha = tile.born ? Math.min(1, (now - tile.born) / 850) : 1;
+    ctx.setTransform(
+      ux * 2 / image.width, uy * 2 / image.width,
+      vx * 2 / image.height, vy * 2 / image.height,
+      canvas.width / 2 + x * k, canvas.height * .47 - y * k
+    );
+    ctx.drawImage(image, -image.width / 2, -image.height / 2);
+  }
+  ctx.globalAlpha = 1;
 }
 
-function buildWordLeaves() {
-  const leaves = [
-    { d: "M 235 425 Q 178 365 135 394", words: "ti amo · te amo · love" },
-    { d: "M 385 420 Q 445 355 488 390", words: "je t’aime · 사랑해 · love" },
-    { d: "M 270 485 Q 220 445 188 465", words: "ti amo · nakupenda" },
-    { d: "M 350 485 Q 402 445 434 465", words: "te amo · maite zaitut" }
-  ];
-  leaves.forEach((leaf, index) => {
-    const id = `leaf-path-${index}`;
-    const path = svgEl("path", { id, d: leaf.d, fill: "none" });
-    document.querySelector(".bouquet-art defs").appendChild(path);
-    const text = svgEl("text", { class: "leaf-word", "font-size": "9" });
-    const textPath = svgEl("textPath", { href: `#${id}`, startOffset: "2%" });
-    textPath.textContent = `${leaf.words} · ${leaf.words}`;
-    text.appendChild(textPath);
-    leafLayer.appendChild(text);
-  });
+function resizeCanvas() {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(canvas.clientWidth * ratio);
+  canvas.height = Math.round(canvas.clientHeight * ratio);
+  draw();
+}
+new ResizeObserver(resizeCanvas).observe(canvas);
+document.fonts?.ready.then(() => { sprites.clear(); draw(); });
+
+// Drag (or arrow keys) to turn the bouquet.
+let drag = null;
+canvas.addEventListener("pointerdown", (event) => {
+  drag = [event.clientX, event.clientY];
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (!drag) return;
+  turnBy((event.clientX - drag[0]) * .01, (event.clientY - drag[1]) * .005);
+  drag = [event.clientX, event.clientY];
+});
+["pointerup", "pointercancel"].forEach((type) => canvas.addEventListener(type, () => { drag = null; }));
+canvas.addEventListener("keydown", (event) => {
+  const step = { ArrowLeft: [-.2, 0], ArrowRight: [.2, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1] }[event.key];
+  if (!step) return;
+  event.preventDefault();
+  turnBy(...step);
+});
+function turnBy(dYaw, dPitch) {
+  yaw += dYaw;
+  pitch = Math.max(-.1, Math.min(1, pitch + dPitch));
+  if (reducedMotion) draw();
 }
 
-function buildWordTie() {
-  const knot = svgEl("text", {
-    x: "310", y: "580", "text-anchor": "middle",
-    class: "bouquet-tie-word"
-  });
-  knot.textContent = "TI AMO · TI AMO · TI AMO";
-  signatureLayer.appendChild(knot);
+// ponytail: full repaint at 30fps; move to WebGL only if phones stutter.
+let visible = true;
+new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(canvas);
+let last = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!visible || now - last < 32) return;
+  if (!drag) yaw += Math.min(now - last, 100) * .00016;
+  last = now;
+  draw(now);
 }
-
-buildWordStems();
-buildWordLeaves();
-buildWordTie();
+if (!reducedMotion) requestAnimationFrame(frame);
 
 let translationCursor = 0;
 let intervalId = null;
@@ -225,7 +362,7 @@ function nextTranslation() {
 }
 
 function spawnWord(force = false) {
-  if (reducedMotion && !force) return;
+  if ((reducedMotion && !force) || document.hidden) return;
   const [language, phrase] = nextTranslation();
   const word = document.createElement("span");
   word.className = "floating-word";
@@ -291,8 +428,3 @@ function sendMoreWords() {
 
 replayButton.addEventListener("click", sendMoreWords);
 document.addEventListener("DOMContentLoaded", startWordStream, { once: true });
-
-// Keep the animation target accurate after device rotation or responsive resizing.
-window.addEventListener("resize", () => {
-  // New words automatically use the updated bouquet bounds.
-}, { passive: true });

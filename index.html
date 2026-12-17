@@ -37,23 +37,7 @@
         <div class="bouquet-caption"><span></span> 98 MODI PER DIRTI TI AMO <span></span></div>
         <div class="bouquet-stage" id="bouquet-stage">
           <div class="bouquet-halo" aria-hidden="true"></div>
-          <div class="bouquet-spin" id="bouquet-spin">
-            <svg class="bouquet-art" viewBox="0 0 620 700" role="img" aria-labelledby="bouquet-title bouquet-description">
-              <title id="bouquet-title">Un bouquet composto interamente da parole d’amore</title>
-              <desc id="bouquet-description">Petali, fiori, foglie e steli sono formati dalle parole Ti amo in molte lingue, nei colori blu e rosso.</desc>
-              <defs>
-                <filter id="wordGlow" x="-45%" y="-45%" width="190%" height="190%">
-                  <feGaussianBlur in="SourceAlpha" stdDeviation="2.4" result="blur" />
-                  <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0.1  0 1 0 0 0.15  0 0 1 0 0.3  0 0 0 .45 0" result="tint" />
-                  <feMerge><feMergeNode in="tint" /><feMergeNode in="SourceGraphic" /></feMerge>
-                </filter>
-              </defs>
-              <g id="stem-word-layer"></g>
-              <g id="leaf-word-layer"></g>
-              <g id="word-flower-layer" filter="url(#wordGlow)"></g>
-              <g id="bouquet-signature"></g>
-            </svg>
-          </div>
+          <canvas class="bouquet-art" id="bouquet-canvas" tabindex="0" role="img" aria-label="Bouquet tridimensionale di rose blu e rosse composto interamente dalle parole Ti amo in molte lingue. Trascina o usa le frecce per ruotarlo."></canvas>
           <div class="bouquet-ground-shadow" aria-hidden="true"></div>
         </div>
         <p class="bouquet-note">Per te, con tutto il mio cuore.</p>

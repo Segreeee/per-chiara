@@ -151,7 +151,6 @@ h1 em {
   width: min(100%, 620px);
   aspect-ratio: 620 / 700;
   display: grid;
-  place-items: center;
   isolation: isolate;
 }
 .bouquet-halo {
@@ -166,63 +165,11 @@ h1 em {
   filter: blur(25px);
   animation: halo-breathe 7s ease-in-out infinite alternate;
 }
-.bouquet-spin {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-origin: 50% 52%;
-  animation: bouquet-turn 38s linear infinite, bouquet-float 6.5s ease-in-out infinite;
-  filter: drop-shadow(0 26px 34px rgba(0, 0, 0, .26));
-  will-change: transform;
-}
-.bouquet-art { width: 100%; height: 100%; overflow: visible; }
+.bouquet-art { width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
+.bouquet-art:active { cursor: grabbing; }
+.bouquet-art:focus-visible { outline: 2px solid #f093a5; outline-offset: -4px; border-radius: 24px; }
 .bouquet-note { margin: -20px 0 0; color: #c9b5b4; font-family: var(--serif); font-size: 16px; font-style: italic; letter-spacing: .025em; }
 .bouquet-ground-shadow { position: absolute; z-index: -2; bottom: 3%; left: 22%; width: 56%; height: 5%; border-radius: 50%; background: rgba(0,0,0,.22); filter: blur(18px); }
-
-.word-flower { transform-box: fill-box; transform-origin: center; }
-.word-flower-blue { fill: #a9d2ff; }
-.word-flower-red { fill: #ff9dad; }
-.petal-word-line {
-  font-family: var(--serif), "Noto Serif", "Noto Sans", "Yu Mincho", "Nirmala UI", serif;
-  font-weight: 600;
-  letter-spacing: .15px;
-  paint-order: stroke;
-  stroke: rgba(16, 21, 37, .22);
-  stroke-width: .45px;
-}
-.word-flower-blue .petal-word-line { fill: #9dcaff; }
-.word-flower-red .petal-word-line { fill: #ff9cab; }
-.absorbed-word {
-  font-family: var(--serif), "Noto Serif", "Noto Sans", serif;
-  font-weight: 700;
-  letter-spacing: .2px;
-  opacity: 0;
-  paint-order: stroke;
-  stroke: rgba(16, 21, 37, .28);
-  stroke-width: .55px;
-}
-.absorbed-word-blue { fill: #c1e0ff; }
-.absorbed-word-red { fill: #ffc0ca; }
-.flower-heart-word {
-  font-family: var(--sans), "Noto Sans", sans-serif;
-  font-weight: 700;
-  fill: #fff0dc;
-  text-shadow: 0 0 8px rgba(255, 219, 201, .8);
-}
-.stem-word, .leaf-word {
-  font-family: var(--serif), "Noto Serif", "Noto Sans", serif;
-  font-weight: 700;
-  letter-spacing: 1.2px;
-  fill: #91b99e;
-  opacity: .8;
-}
-.leaf-word { fill: #9dbb9e; font-size: 8px; opacity: .9; }
-.bouquet-tie-word {
-  font: 700 10px var(--sans);
-  letter-spacing: 2px;
-  fill: #f0a2b3;
-  opacity: .9;
-}
 
 .closing-note { display: flex; justify-content: center; align-items: center; gap: 17px; padding: 14px 0 8px; color: #aaa2b0; text-align: center; }
 .closing-rule { width: clamp(25px, 5vw, 68px); height: 1px; background: linear-gradient(90deg, transparent, rgba(221, 187, 157, .5)); }
@@ -252,8 +199,6 @@ h1 em {
 .floating-word.latin { font-family: var(--serif); }
 .floating-word.nonlatin { font-family: "Noto Serif", "Noto Sans", "Yu Mincho", "Nirmala UI", "Arial Unicode MS", serif; font-style: normal; }
 
-@keyframes bouquet-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@keyframes bouquet-float { 0%,100% { translate: 0 0; } 50% { translate: 0 -9px; } }
 @keyframes halo-breathe { from { opacity: .65; transform: scale(.92); } to { opacity: 1; transform: scale(1.08); } }
 
 @media (min-width: 1500px) { .page-shell { padding-top: 85px; } }
