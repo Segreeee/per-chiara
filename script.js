@@ -262,7 +262,7 @@ let yaw = .35;
 let pitch = .42;
 
 function draw(now = performance.now()) {
-  const unit = canvas.width / 515;
+  const unit = canvas.width / 540;
   const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
   const turn = (v) => {
     const x = v[0] * cy + v[2] * sy;
@@ -428,3 +428,55 @@ function sendMoreWords() {
 
 replayButton.addEventListener("click", sendMoreWords);
 document.addEventListener("DOMContentLoaded", startWordStream, { once: true });
+
+// Starry sky behind the whole page, with a faint milky way across it.
+const sky = document.getElementById("sky");
+function paintSky() {
+  const w = sky.clientWidth, h = sky.clientHeight;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  sky.width = w * ratio;
+  sky.height = h * ratio;
+  const g = sky.getContext("2d");
+  g.scale(ratio, ratio);
+
+  const night = g.createLinearGradient(0, 0, 0, h);
+  night.addColorStop(0, "#040716");
+  night.addColorStop(.6, "#0b1230");
+  night.addColorStop(1, "#1b1640");
+  g.fillStyle = night;
+  g.fillRect(0, 0, w, h);
+
+  let n = 7;
+  const random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+  const colors = ["#ffffff", "#cfe0ff", "#ffe9c9", "#ffd0da"];
+  const bandY = (x) => h * (.85 - .7 * x / w);
+
+  for (let i = 0; i < 46; i++) {
+    const x = random() * w, y = bandY(x) + (random() - .5) * h * .18, r = 50 + random() * 130;
+    const cloud = g.createRadialGradient(x, y, 0, x, y, r);
+    cloud.addColorStop(0, i % 3 ? "rgba(110,130,210,.09)" : "rgba(180,110,170,.08)");
+    cloud.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = cloud;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+
+  const total = Math.round(w * h / 700);
+  for (let i = 0; i < total; i++) {
+    const x = random() * w;
+    // One star in three gathers along the milky way.
+    const y = i % 3 ? random() * h : bandY(x) + (random() + random() - 1) * h * .2;
+    const size = .3 + random() ** 6 * 1.7;
+    g.globalAlpha = .3 + random() * .7;
+    g.fillStyle = colors[Math.floor(random() * colors.length)];
+    g.beginPath();
+    g.arc(x, y, size, 0, Math.PI * 2);
+    g.fill();
+    if (size > 1.5) {
+      g.globalAlpha = .35;
+      g.fillRect(x - size * 5, y - .4, size * 10, .8);
+      g.fillRect(x - .4, y - size * 5, .8, size * 10);
+    }
+  }
+  g.globalAlpha = 1;
+}
+new ResizeObserver(paintSky).observe(sky);
